@@ -46,9 +46,10 @@
   - `Intl.DateTimeFormat` / `localeCompare` — форматирование дат и сортировка по-русски
 
 
-Ссылки на презентацию и макет:
+Ссылки на презентацию,макет и дизайн (референс):
 https://drive.google.com/file/d/1gFgD-6L-rrmTKFuSsEqYbhH_Q8InCV8_/view?usp=sharing
 https://www.figma.com/design/Ekz3B0FMCrKW9lGjUOqEad/Untitled?node-id=0-1&t=blcNJEwZBRU7CyM9-1
+https://www.figma.com/community/file/1129468881607079432/mobile-apps-prototyping-kit?q_id=4b36e7f3-d013-44ed-bdf5-b0a385723d1e
 
 ## Хранение данных
 Данные не уходят на сервер — всё сохраняется локально в браузере пользователя по трём ключам: `todo-list-tasks`, `todo-list-completed-total`, `todo-list-theme`. Есть обработка ошибок хранилища (например, если localStorage переполнен или недоступен) с откатом изменений и уведомлением пользователя.
