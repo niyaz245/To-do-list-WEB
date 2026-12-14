@@ -9,6 +9,11 @@
   // --- Интеграция с внешним API (идея из файла const API = ...) ---
   const API_BASE_URL = "https://dummyjson.com/todos";
   const SAMPLE_TASKS_LIMIT = 6;
+  const DATE_FORMATTER = new Intl.DateTimeFormat("ru-RU", {
+    day: "numeric",
+    month: "short",
+    year: "numeric"
+  });
 
   const MOTIVATIONAL_QUOTES = [
     "Большие цели достигаются маленькими шагами.",
@@ -43,16 +48,6 @@
     "Сосредоточься на том, что можешь сделать прямо сейчас.",
     "Даже тихий прогресс остаётся прогрессом.",
   ];
-  const WEEKDAYS = [
-    { short: "Пн", day: 1 },
-    { short: "Вт", day: 2 },
-    { short: "Ср", day: 3 },
-    { short: "Чт", day: 4 },
-    { short: "Пт", day: 5 },
-    { short: "Сб", day: 6 },
-    { short: "Вс", day: 0 }
-  ];
-
   const elements = {
     form: document.getElementById("task-form"),
     titleInput: document.getElementById("task-title"),
@@ -82,7 +77,7 @@
     searchEmpty: document.getElementById("search-empty"),
     clearCompletedButton: document.getElementById("clear-completed-button"),
     oldestTask: document.getElementById("oldest-task"),
-    weekdayList: document.getElementById("weekday-list"),
+    weekdayCounts: document.querySelectorAll("[data-weekday-count]"),
     appRoot: document.querySelector(".app")
   };
 
@@ -154,7 +149,7 @@
   function formatDate(dateString) {
     const [year, month, day] = dateString.split("-").map(Number);
     const date = new Date(year, month - 1, day);
-    return new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short", year: "numeric" }).format(date);
+    return DATE_FORMATTER.format(date);
   }
 
   function getLocalIsoDate(date = new Date()) {
@@ -221,13 +216,26 @@
   }
 
   function renderTasks() {
-    const searchTerm = elements.searchInput.value.trim().toLocaleLowerCase("ru");
-    const matchingTasks = tasks.filter((task) =>
-      `${task.title} ${task.category}`.toLocaleLowerCase("ru").includes(searchTerm)
-    );
-    const visiblePending = matchingTasks.filter((task) => !task.completed).sort(compareTasks);
-    const visibleCompleted = matchingTasks.filter((task) => task.completed).sort(compareTasks);
+    renderTaskLists();
+    renderOverview();
+  }
 
+  function renderTaskLists() {
+    const searchTerm = elements.searchInput.value.trim().toLocaleLowerCase("ru");
+    const visiblePending = [];
+    const visibleCompleted = [];
+    let matchingCount = 0;
+    let hasCompletedTasks = false;
+
+    tasks.forEach((task) => {
+      if (task.completed) hasCompletedTasks = true;
+      if (searchTerm && !`${task.title} ${task.category}`.toLocaleLowerCase("ru").includes(searchTerm)) return;
+      matchingCount += 1;
+      (task.completed ? visibleCompleted : visiblePending).push(task);
+    });
+
+    visiblePending.sort(compareTasks);
+    visibleCompleted.sort(compareTasks);
     elements.pendingList.replaceChildren(...visiblePending.map(createTaskElement));
     elements.completedList.replaceChildren(...visibleCompleted.map(createTaskElement));
 
@@ -236,56 +244,42 @@
     elements.completedCount.textContent = String(visibleCompleted.length);
     elements.pendingEmpty.hidden = visiblePending.length > 0 || isSearching;
     elements.completedEmpty.hidden = visibleCompleted.length > 0 || isSearching;
-    elements.searchEmpty.hidden = !isSearching || matchingTasks.length > 0;
+    elements.searchEmpty.hidden = !isSearching || matchingCount > 0;
     elements.pendingList.hidden = visiblePending.length === 0;
     elements.completedList.hidden = visibleCompleted.length === 0;
-    elements.clearCompletedButton.disabled = !tasks.some((task) => task.completed);
-    renderStats();
-    renderOldestTask();
-    renderWeekdayStats();
+    elements.clearCompletedButton.disabled = !hasCompletedTasks;
   }
 
-  function renderStats() {
-    const completedCount = tasks.filter((task) => task.completed).length;
+  function renderOverview() {
+    let completedCount = 0;
+    let oldestTask = null;
+    const weekdayTotals = [0, 0, 0, 0, 0, 0, 0];
+
+    tasks.forEach((task) => {
+      if (task.completed) {
+        completedCount += 1;
+      } else if (!oldestTask || task.date < oldestTask.date) {
+        oldestTask = task;
+      }
+
+      const createdAt = new Date(task.createdAt);
+      if (!Number.isNaN(createdAt.getTime())) weekdayTotals[createdAt.getDay()] += 1;
+    });
+
     const pendingCount = tasks.length - completedCount;
     const completionPercent = tasks.length ? Math.round((completedCount / tasks.length) * 100) : 0;
     elements.completionStat.textContent = `${completionPercent}%`;
     elements.totalStat.textContent = String(tasks.length);
     elements.allTimeStat.textContent = String(completedAllTime);
     elements.pendingStat.textContent = String(pendingCount);
-  }
 
-  function renderOldestTask() {
-    const oldestTask = tasks
-      .filter((task) => !task.completed)
-      .sort((first, second) => first.date.localeCompare(second.date))[0];
-    if (!oldestTask) {
-      elements.oldestTask.textContent = "Нет невыполненных задач";
-      return;
-    }
-    elements.oldestTask.textContent = `${oldestTask.title} — срок ${formatDate(oldestTask.date)}`;
-  }
-
-  function renderWeekdayStats() {
-    const counts = new Map(WEEKDAYS.map(({ day }) => [day, 0]));
-    tasks.forEach((task) => {
-      const createdAt = new Date(task.createdAt);
-      if (!Number.isNaN(createdAt.getTime())) {
-        const weekday = createdAt.getDay();
-        counts.set(weekday, (counts.get(weekday) || 0) + 1);
-      }
+    elements.oldestTask.textContent = oldestTask
+      ? `${oldestTask.title} — срок ${formatDate(oldestTask.date)}`
+      : "Нет невыполненных задач";
+    elements.weekdayCounts.forEach((countElement) => {
+      const weekday = Number(countElement.dataset.weekdayCount);
+      countElement.textContent = String(weekdayTotals[weekday]);
     });
-    elements.weekdayList.replaceChildren(...WEEKDAYS.map(({ short, day }) => {
-      const item = document.createElement("li");
-      const label = document.createElement("span");
-      label.className = "weekday-label";
-      label.textContent = short;
-      const count = document.createElement("span");
-      count.className = "weekday-count";
-      count.textContent = String(counts.get(day));
-      item.append(label, count);
-      return item;
-    }));
   }
 
   function addTask(event) {
@@ -503,6 +497,7 @@
     setApiStatus("Загрузка демо-задач из DummyJSON…");
     try {
       const todos = await fetchRandomSampleTasks();
+      if (tasks.length > 0) return;
       const todayIso = getLocalIsoDate();
       tasks = todos.map((todo) => ({
         id: createTaskId(),
@@ -525,8 +520,8 @@
 
   elements.form.addEventListener("submit", addTask);
   elements.titleInput.addEventListener("input", updateTitleHint);
-  elements.searchInput.addEventListener("input", renderTasks);
-  elements.sortSelect.addEventListener("change", renderTasks);
+  elements.searchInput.addEventListener("input", renderTaskLists);
+  elements.sortSelect.addEventListener("change", renderTaskLists);
   elements.motivationButton.addEventListener("click", () => {
     setSupportDetailsOpen(elements.supportDetails.hidden);
   });
