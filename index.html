@@ -18,10 +18,6 @@
         <p class="subtitle">Планируйте важное и отмечайте каждый маленький успех.</p>
       </div>
       <div class="header-actions">
-        <div class="account-action">
-          <span class="account-name" id="account-name" hidden></span>
-          <button class="button account-button" id="account-button" type="button">Войти</button>
-        </div>
         <div class="menu-container" id="menu-container">
           <button class="button menu-toggle" id="menu-toggle" type="button" aria-label="Открыть меню" aria-controls="site-menu" aria-expanded="false">
             <span class="menu-icon" aria-hidden="true"><span></span><span></span><span></span></span>
@@ -142,35 +138,5 @@
 
     <footer class="page-footer">Маленькие шаги каждый день — большой результат.</footer>
   </main>
-  <dialog class="account-dialog" id="account-dialog" aria-labelledby="account-title">
-    <div class="account-dialog-header">
-      <div>
-        <p class="account-eyebrow">ЛИЧНЫЙ ПРОФИЛЬ</p>
-        <h2 id="account-title">Войти</h2>
-      </div>
-      <button class="account-close" id="account-close" type="button" aria-label="Закрыть окно">×</button>
-    </div>
-    <p class="account-description">Демо-аккаунт хранится только в этом браузере. Для входа с других устройств нужен сервер.</p>
-    <div class="account-modes" role="group" aria-label="Действие с аккаунтом">
-      <button class="account-mode is-active" id="account-login-mode" type="button" aria-pressed="true">Войти</button>
-      <button class="account-mode" id="account-register-mode" type="button" aria-pressed="false">Создать аккаунт</button>
-    </div>
-    <form class="account-form" id="account-form">
-      <div class="account-field" id="account-name-field" hidden>
-        <label for="account-name-input">Ваше имя</label>
-        <input id="account-name-input" name="name" type="text" maxlength="60" autocomplete="name" disabled>
-      </div>
-      <div class="account-field">
-        <label for="account-email">Электронная почта</label>
-        <input id="account-email" name="email" type="email" autocomplete="email" required>
-      </div>
-      <div class="account-field">
-        <label for="account-password">Пароль</label>
-        <input id="account-password" name="password" type="password" minlength="8" autocomplete="current-password" required>
-      </div>
-      <p class="account-message" id="account-message" role="status" aria-live="polite"></p>
-      <button class="button button-primary account-submit" id="account-submit" type="submit">Войти</button>
-    </form>
-  </dialog>
 </body>
 </html>
