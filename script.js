@@ -4,6 +4,9 @@
   const TASKS_STORAGE_KEY = "todo-list-tasks";
   const COMPLETED_TOTAL_STORAGE_KEY = "todo-list-completed-total";
   const THEME_STORAGE_KEY = "todo-list-theme";
+  const ACCOUNTS_STORAGE_KEY = "todo-list-accounts";
+  const ACCOUNT_SESSION_KEY = "todo-list-account-session";
+  const PASSWORD_HASH_ITERATIONS = 120000;
   const TITLE_MAX_LENGTH = 80;
 
   // --- Интеграция с внешним API (идея из файла const API = ...) ---
@@ -63,6 +66,20 @@
     quoteRefreshButton: document.getElementById("quote-refresh"),
     quoteCard: document.querySelector(".quote-card"),
     supportDetails: document.getElementById("support-details"),
+    accountButton: document.getElementById("account-button"),
+    accountName: document.getElementById("account-name"),
+    accountDialog: document.getElementById("account-dialog"),
+    accountClose: document.getElementById("account-close"),
+    accountForm: document.getElementById("account-form"),
+    accountTitle: document.getElementById("account-title"),
+    accountNameField: document.getElementById("account-name-field"),
+    accountNameInput: document.getElementById("account-name-input"),
+    accountEmailInput: document.getElementById("account-email"),
+    accountPasswordInput: document.getElementById("account-password"),
+    accountMessage: document.getElementById("account-message"),
+    accountSubmit: document.getElementById("account-submit"),
+    accountLoginMode: document.getElementById("account-login-mode"),
+    accountRegisterMode: document.getElementById("account-register-mode"),
     menuContainer: document.getElementById("menu-container"),
     menuToggle: document.getElementById("menu-toggle"),
     siteMenu: document.getElementById("site-menu"),
@@ -86,12 +103,53 @@
     appRoot: document.querySelector(".app")
   };
 
+  let activeAccount = loadActiveAccount();
   let tasks = loadTasks();
   let completedAllTime = loadCompletedTotal();
+  let accountMode = "login";
+
+  function isValidAccount(account) {
+    return account && typeof account.id === "string" && typeof account.name === "string" &&
+      typeof account.email === "string" && typeof account.salt === "string" &&
+      typeof account.passwordHash === "string";
+  }
+
+  function loadAccounts() {
+    try {
+      const savedAccounts = localStorage.getItem(ACCOUNTS_STORAGE_KEY);
+      if (!savedAccounts) return [];
+      const parsedAccounts = JSON.parse(savedAccounts);
+      if (!Array.isArray(parsedAccounts) || !parsedAccounts.every(isValidAccount)) {
+        throw new Error("Список аккаунтов имеет неверный формат.");
+      }
+      return parsedAccounts;
+    } catch (error) {
+      console.error("Не удалось загрузить локальные аккаунты.", error);
+      throw new Error("Не удалось прочитать аккаунты из хранилища браузера.");
+    }
+  }
+
+  function loadActiveAccount() {
+    try {
+      const accountId = localStorage.getItem(ACCOUNT_SESSION_KEY);
+      if (!accountId) return null;
+      const account = loadAccounts().find((item) => item.id === accountId);
+      if (account) return account;
+      localStorage.removeItem(ACCOUNT_SESSION_KEY);
+    } catch (error) {
+      console.error("Не удалось восстановить локальный аккаунт.", error);
+      showStorageError("Не удалось восстановить локальный аккаунт.", error);
+    }
+    return null;
+  }
+
+  function getAccountStorageKey(key) {
+    return activeAccount ? `${key}:${activeAccount.id}` : key;
+  }
 
   function loadTasks() {
     try {
-      const savedTasks = localStorage.getItem(TASKS_STORAGE_KEY);
+      const savedTasks = localStorage.getItem(getAccountStorageKey(TASKS_STORAGE_KEY));
       if (!savedTasks) return [];
       const parsedTasks = JSON.parse(savedTasks);
       if (!Array.isArray(parsedTasks)) throw new Error("Сохранённый список задач имеет неверный формат.");
@@ -118,7 +176,7 @@
 
   function loadCompletedTotal() {
     try {
-      const savedTotal = Number(localStorage.getItem(COMPLETED_TOTAL_STORAGE_KEY) || 0);
+      const savedTotal = Number(localStorage.getItem(getAccountStorageKey(COMPLETED_TOTAL_STORAGE_KEY)) || 0);
       return Number.isSafeInteger(savedTotal) && savedTotal >= 0 ? savedTotal : 0;
     } catch (error) {
       showStorageError("Не удалось загрузить счётчик выполненных задач.", error);
@@ -128,8 +186,8 @@
 
   function saveState() {
     try {
-      localStorage.setItem(TASKS_STORAGE_KEY, JSON.stringify(tasks));
-      localStorage.setItem(COMPLETED_TOTAL_STORAGE_KEY, String(completedAllTime));
+      localStorage.setItem(getAccountStorageKey(TASKS_STORAGE_KEY), JSON.stringify(tasks));
+      localStorage.setItem(getAccountStorageKey(COMPLETED_TOTAL_STORAGE_KEY), String(completedAllTime));
       return true;
     } catch (error) {
       showStorageError("Не удалось сохранить изменения. Проверьте настройки хранилища браузера.", error);
@@ -140,6 +198,160 @@
   function showStorageError(message, error) {
     console.error(message, error);
     window.alert(message);
+  }
+
+  function updateAccountUI() {
+    elements.accountName.hidden = !activeAccount;
+    elements.accountName.textContent = activeAccount ? activeAccount.name : "";
+    elements.accountButton.textContent = activeAccount ? "Выйти" : "Войти";
+    elements.accountButton.setAttribute(
+      "aria-label",
+      activeAccount ? `Выйти из аккаунта ${activeAccount.name}` : "Войти или создать аккаунт"
+    );
+  }
+
+  function showAccountMessage(message, isError = false) {
+    elements.accountMessage.textContent = message;
+    elements.accountMessage.classList.toggle("is-error", isError);
+  }
+
+  function setAccountMode(mode) {
+    accountMode = mode;
+    const isRegistering = mode === "register";
+    elements.accountTitle.textContent = isRegistering ? "Создать аккаунт" : "Войти";
+    elements.accountSubmit.textContent = isRegistering ? "Создать аккаунт" : "Войти";
+    elements.accountNameField.hidden = !isRegistering;
+    elements.accountNameInput.disabled = !isRegistering;
+    elements.accountNameInput.required = isRegistering;
+    elements.accountPasswordInput.autocomplete = isRegistering ? "new-password" : "current-password";
+    elements.accountLoginMode.classList.toggle("is-active", !isRegistering);
+    elements.accountRegisterMode.classList.toggle("is-active", isRegistering);
+    elements.accountLoginMode.setAttribute("aria-pressed", String(!isRegistering));
+    elements.accountRegisterMode.setAttribute("aria-pressed", String(isRegistering));
+    elements.accountForm.reset();
+    showAccountMessage("");
+  }
+
+  function saveAccounts(accounts) {
+    try {
+      localStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(accounts));
+    } catch (error) {
+      console.error("Не удалось сохранить локальный аккаунт.", error);
+      throw new Error("Не удалось сохранить аккаунт в хранилище браузера.");
+    }
+  }
+
+  function createPasswordSalt() {
+    if (!window.crypto || !window.crypto.getRandomValues) {
+      throw new Error("Браузер не поддерживает безопасное создание пароля.");
+    }
+    const salt = window.crypto.getRandomValues(new Uint8Array(16));
+    return Array.from(salt, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  }
+
+  async function hashPassword(password, salt) {
+    if (!window.crypto || !window.crypto.subtle) {
+      throw new Error("Проверка пароля доступна через HTTPS или localhost в современном браузере.");
+    }
+    const keyMaterial = await window.crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(password),
+      "PBKDF2",
+      false,
+      ["deriveBits"]
+    );
+    const passwordBits = await window.crypto.subtle.deriveBits({
+      name: "PBKDF2",
+      salt: Uint8Array.from(salt.match(/.{2}/g), (byte) => parseInt(byte, 16)),
+      iterations: PASSWORD_HASH_ITERATIONS,
+      hash: "SHA-256"
+    }, keyMaterial, 256);
+    return Array.from(new Uint8Array(passwordBits), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  }
+
+  function hashesMatch(first, second) {
+    if (first.length !== second.length) return false;
+    let difference = 0;
+    for (let index = 0; index < first.length; index += 1) {
+      difference |= first.charCodeAt(index) ^ second.charCodeAt(index);
+    }
+    return difference === 0;
+  }
+
+  function setActiveAccount(account) {
+    try {
+      if (account) {
+        localStorage.setItem(ACCOUNT_SESSION_KEY, account.id);
+      } else {
+        localStorage.removeItem(ACCOUNT_SESSION_KEY);
+      }
+    } catch (error) {
+      console.error("Не удалось изменить активный аккаунт.", error);
+      showAccountMessage("Не удалось сохранить состояние входа в браузере.", true);
+      return false;
+    }
+
+    activeAccount = account;
+    tasks = loadTasks();
+    completedAllTime = loadCompletedTotal();
+    elements.searchInput.value = "";
+    updateAccountUI();
+    renderTasks();
+    setApiStatus(account
+      ? "Задачи аккаунта хранятся только в этом браузере."
+      : "Выполните вход, чтобы открыть локальный аккаунт.");
+    return true;
+  }
+
+  async function handleAccountSubmit(event) {
+    event.preventDefault();
+    elements.accountSubmit.disabled = true;
+    showAccountMessage("");
+
+    try {
+      const email = elements.accountEmailInput.value.trim().toLocaleLowerCase("en");
+      const password = elements.accountPasswordInput.value;
+      const accounts = loadAccounts();
+      let account;
+
+      if (accountMode === "register") {
+        const name = elements.accountNameInput.value.trim();
+        if (!name) {
+          showAccountMessage("Укажите имя.", true);
+          return;
+        }
+        if (accounts.some((item) => item.email === email)) {
+          showAccountMessage("Аккаунт с такой почтой уже существует.", true);
+          return;
+        }
+        account = {
+          id: createTaskId(),
+          name,
+          email,
+          salt: createPasswordSalt(),
+          passwordHash: ""
+        };
+        account.passwordHash = await hashPassword(password, account.salt);
+        accounts.push(account);
+        saveAccounts(accounts);
+      } else {
+        account = accounts.find((item) => item.email === email);
+        if (!account || !hashesMatch(await hashPassword(password, account.salt), account.passwordHash)) {
+          showAccountMessage("Неверная почта или пароль.", true);
+          return;
+        }
+      }
+
+      if (setActiveAccount(account)) {
+        elements.accountForm.reset();
+        elements.accountDialog.close();
+      }
+    } catch (error) {
+      console.error("Не удалось выполнить действие с локальным аккаунтом.", error);
+      showAccountMessage(error instanceof Error ? error.message : "Не удалось выполнить действие с аккаунтом.", true);
+    } finally {
+      elements.accountSubmit.disabled = false;
+    }
   }
 
   function inferCategory(title) {
@@ -460,6 +672,10 @@
   }
 
   async function syncTaskWithApi(task, method) {
+    if (activeAccount) {
+      setApiStatus("Задачи аккаунта хранятся только в этом браузере.");
+      return;
+    }
     if (!navigator.onLine) {
       setApiStatus("Нет соединения: изменения сохранены только на этом устройстве.", true);
       return;
@@ -477,7 +693,7 @@
         const result = await response.json();
         task.remoteId = result.id;
         task.source = "api";
-        saveState();
+        if (!activeAccount && tasks.includes(task)) saveState();
       }
       setApiStatus("Синхронизировано с DummyJSON.");
     } catch (error) {
@@ -499,10 +715,11 @@
   }
 
   async function loadSampleTasksIfEmpty() {
-    if (tasks.length > 0) return;
+    if (activeAccount || tasks.length > 0) return;
     setApiStatus("Загрузка демо-задач из DummyJSON…");
     try {
       const todos = await fetchRandomSampleTasks();
+      if (activeAccount || tasks.length > 0) return;
       const todayIso = getLocalIsoDate();
       tasks = todos.map((todo) => ({
         id: createTaskId(),
@@ -524,6 +741,22 @@
   }
 
   elements.form.addEventListener("submit", addTask);
+  elements.accountButton.addEventListener("click", () => {
+    if (activeAccount) {
+      setActiveAccount(null);
+      return;
+    }
+    setAccountMode("login");
+    elements.accountDialog.showModal();
+    elements.accountEmailInput.focus();
+  });
+  elements.accountClose.addEventListener("click", () => elements.accountDialog.close());
+  elements.accountForm.addEventListener("submit", handleAccountSubmit);
+  elements.accountLoginMode.addEventListener("click", () => setAccountMode("login"));
+  elements.accountRegisterMode.addEventListener("click", () => setAccountMode("register"));
+  elements.accountDialog.addEventListener("click", (event) => {
+    if (event.target === elements.accountDialog) elements.accountDialog.close();
+  });
   elements.titleInput.addEventListener("input", updateTitleHint);
   elements.searchInput.addEventListener("input", renderTasks);
   elements.sortSelect.addEventListener("change", renderTasks);
@@ -550,8 +783,9 @@
   window.addEventListener("offline", () => setApiStatus("Нет соединения: работа продолжается локально.", true));
 
   initializeTheme();
+  updateAccountUI();
   setDefaultDate();
   updateTitleHint();
   renderTasks();
-  loadSampleTasksIfEmpty();
+  if (!activeAccount) loadSampleTasksIfEmpty();
 })();
