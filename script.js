@@ -5,6 +5,11 @@
   const COMPLETED_TOTAL_STORAGE_KEY = "todo-list-completed-total";
   const THEME_STORAGE_KEY = "todo-list-theme";
   const TITLE_MAX_LENGTH = 80;
+
+  // --- Интеграция с внешним API (идея из файла const API = ...) ---
+  const API_BASE_URL = "https://dummyjson.com/todos";
+  const SAMPLE_TASKS_LIMIT = 6;
+
   const MOTIVATIONAL_QUOTES = [
     "Большие цели достигаются маленькими шагами.",
     "Ты уже молодец, потому что начал.",
@@ -16,12 +21,6 @@
     "Даже короткое усилие приближает тебя к цели.",
     "Начни с малого — этого достаточно для хорошего старта.",
     "Твой темп тоже ведёт вперёд.",
-    "Ошибка — это опыт, который помогает выбрать лучший путь.",
-    "Порядок в делах освобождает место для свежих идей.",
-    "Не жди идеального момента: сделай сегодняшний момент полезным.",
-    "Ты можешь изменить план и всё равно прийти к цели.",
-    "Один завершённый пункт лучше длинного списка тревог.",
-    "Усталость — повод передохнуть, а не отказаться от мечты.",
     "Сравнивай себя только с собой вчерашним.",
     "Терпение помогает большим замыслам обрести форму.",
     "Всё важное когда-то начиналось с простого решения.",
@@ -43,25 +42,6 @@
     "Несовершенный результат лучше бесконечного ожидания.",
     "Сосредоточься на том, что можешь сделать прямо сейчас.",
     "Даже тихий прогресс остаётся прогрессом.",
-    "Уважай свои усилия, а не только итог.",
-    "Твоя настойчивость складывается из простых повторений.",
-    "Отдыхай без чувства вины: восстановление тоже часть пути.",
-    "Пусть сегодня будет достаточно одного полезного шага.",
-    "Неудачный день не отменяет всех твоих достижений.",
-    "Ты способен больше, чем подсказывает первая трудность.",
-    "Начало может быть неловким — продолжение станет увереннее.",
-    "Выбирай направление и двигайся в комфортном ритме.",
-    "Делай паузы, чтобы снова увидеть главное.",
-    "Маленькая победа заслуживает внимания.",
-    "Задача кажется проще, когда ты уже начал её выполнять.",
-    "Береги внимание для того, что действительно важно.",
-    "Твой прогресс не обязан быть заметен другим.",
-    "Пусть список задач помогает, а не торопит тебя.",
-    "Каждое завершённое дело — доказательство твоей способности действовать.",
-    "Сегодня можно сделать чуть лучше, чем вчера.",
-    "Не торопись быть готовым — готовность приходит с практикой.",
-    "Верь не только в цель, но и в свои ежедневные шаги.",
-    "Ты уже продвинулся дальше, чем в тот момент, когда сомневался."
   ];
   const WEEKDAYS = [
     { short: "Пн", day: 1 },
@@ -81,6 +61,7 @@
     motivationButton: document.getElementById("motivation-button"),
     motivationText: document.getElementById("motivation-text"),
     quoteRefreshButton: document.getElementById("quote-refresh"),
+    quoteCard: document.querySelector(".quote-card"),
     supportDetails: document.getElementById("support-details"),
     menuContainer: document.getElementById("menu-container"),
     menuToggle: document.getElementById("menu-toggle"),
@@ -101,7 +82,8 @@
     searchEmpty: document.getElementById("search-empty"),
     clearCompletedButton: document.getElementById("clear-completed-button"),
     oldestTask: document.getElementById("oldest-task"),
-    weekdayList: document.getElementById("weekday-list")
+    weekdayList: document.getElementById("weekday-list"),
+    appRoot: document.querySelector(".app")
   };
 
   let tasks = loadTasks();
@@ -119,7 +101,9 @@
         date: task.date,
         category: task.category || inferCategory(task.title),
         completed: task.completed,
-        createdAt: task.createdAt || new Date().toISOString()
+        createdAt: task.createdAt || new Date().toISOString(),
+        remoteId: typeof task.remoteId === "number" ? task.remoteId : undefined,
+        source: task.source === "api" ? "api" : "local"
       }));
     } catch (error) {
       showStorageError("Не удалось загрузить сохранённые задачи.", error);
@@ -173,6 +157,15 @@
     return new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short", year: "numeric" }).format(date);
   }
 
+  function getLocalIsoDate(date = new Date()) {
+    return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  }
+
+  function createTaskId() {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID();
+    return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  }
+
   function compareTasks(first, second) {
     if (elements.sortSelect.value === "alphabetical") {
       return first.title.localeCompare(second.title, "ru", { sensitivity: "base" });
@@ -208,6 +201,12 @@
     category.className = "task-category";
     category.textContent = task.category;
     meta.append(date, category);
+    if (task.source === "api") {
+      const sourceTag = document.createElement("span");
+      sourceTag.className = "task-category";
+      sourceTag.textContent = "DummyJSON";
+      meta.append(sourceTag);
+    }
     copy.append(title, meta);
 
     const deleteButton = document.createElement("button");
@@ -307,14 +306,16 @@
       return;
     }
 
-    tasks.push({
+    const task = {
       id: createTaskId(),
       title,
       date,
       category: inferCategory(title),
       completed: false,
-      createdAt: new Date().toISOString()
-    });
+      createdAt: new Date().toISOString(),
+      source: "local"
+    };
+    tasks.push(task);
     if (!saveState()) {
       tasks.pop();
       return;
@@ -323,11 +324,7 @@
     updateTitleHint();
     renderTasks();
     elements.titleInput.focus();
-  }
-
-  function createTaskId() {
-    if (window.crypto && typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID();
-    return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    syncTaskWithApi(task, "POST");
   }
 
   function toggleTask(taskId) {
@@ -343,6 +340,7 @@
       return;
     }
     renderTasks();
+    syncTaskWithApi(task, "PUT");
   }
 
   function deleteTask(taskId) {
@@ -354,16 +352,19 @@
       return;
     }
     renderTasks();
+    syncTaskWithApi(deletedTask, "DELETE");
   }
 
   function clearCompletedTasks() {
     const previousTasks = tasks;
+    const completedTasks = tasks.filter((task) => task.completed);
     tasks = tasks.filter((task) => !task.completed);
     if (!saveState()) {
       tasks = previousTasks;
       return;
     }
     renderTasks();
+    completedTasks.forEach((task) => syncTaskWithApi(task, "DELETE"));
   }
 
   function updateTitleHint() {
@@ -436,11 +437,90 @@
   }
 
   function setDefaultDate() {
-    const today = new Date();
-    const localDate = new Date(today.getTime() - today.getTimezoneOffset() * 60000)
-      .toISOString()
-      .slice(0, 10);
-    elements.dateInput.value = localDate;
+    elements.dateInput.value = getLocalIsoDate();
+  }
+
+  // --- Блок синхронизации с DummyJSON (перенесённая идея из файла const API = ...) ---
+
+  function ensureApiStatusElement() {
+    let statusElement = document.getElementById("api-status");
+    if (statusElement) return statusElement;
+    statusElement = document.createElement("p");
+    statusElement.id = "api-status";
+    statusElement.setAttribute("aria-live", "polite");
+    statusElement.style.cssText = "margin:10px 0 0;font-size:11px;color:var(--muted);";
+    (elements.quoteCard || elements.appRoot)?.insertAdjacentElement("afterend", statusElement);
+    return statusElement;
+  }
+
+  function setApiStatus(message, isOffline = false) {
+    const statusElement = ensureApiStatusElement();
+    statusElement.textContent = message;
+    statusElement.style.color = isOffline ? "#ad572e" : "var(--muted)";
+  }
+
+  async function syncTaskWithApi(task, method) {
+    if (!navigator.onLine) {
+      setApiStatus("Нет соединения: изменения сохранены только на этом устройстве.", true);
+      return;
+    }
+    if (method !== "POST" && !task.remoteId) return;
+    try {
+      const url = method === "POST" ? `${API_BASE_URL}/add` : `${API_BASE_URL}/${task.remoteId}`;
+      const response = await fetch(url, {
+        method,
+        headers: method === "DELETE" ? undefined : { "Content-Type": "application/json" },
+        body: method === "DELETE" ? undefined : JSON.stringify({ todo: task.title, completed: task.completed, userId: 1 })
+      });
+      if (!response.ok) throw new Error("Ошибка ответа API");
+      if (method === "POST") {
+        const result = await response.json();
+        task.remoteId = result.id;
+        task.source = "api";
+        saveState();
+      }
+      setApiStatus("Синхронизировано с DummyJSON.");
+    } catch (error) {
+      console.error("Не удалось синхронизировать задачу с API.", error);
+      setApiStatus("API недоступен: изменения сохранены только на этом устройстве.", true);
+    }
+  }
+
+  async function fetchRandomSampleTasks(limit = SAMPLE_TASKS_LIMIT) {
+    const metaResponse = await fetch(`${API_BASE_URL}?limit=1`);
+    if (!metaResponse.ok) throw new Error("Ошибка ответа API");
+    const meta = await metaResponse.json();
+    const maxSkip = Math.max(0, Number(meta.total) - limit);
+    const skip = Math.floor(Math.random() * (maxSkip + 1));
+    const response = await fetch(`${API_BASE_URL}?limit=${limit}&skip=${skip}`);
+    if (!response.ok) throw new Error("Ошибка ответа API");
+    const data = await response.json();
+    return data.todos;
+  }
+
+  async function loadSampleTasksIfEmpty() {
+    if (tasks.length > 0) return;
+    setApiStatus("Загрузка демо-задач из DummyJSON…");
+    try {
+      const todos = await fetchRandomSampleTasks();
+      const todayIso = getLocalIsoDate();
+      tasks = todos.map((todo) => ({
+        id: createTaskId(),
+        title: todo.todo,
+        date: todayIso,
+        category: inferCategory(todo.todo),
+        completed: todo.completed,
+        createdAt: new Date().toISOString(),
+        remoteId: todo.id,
+        source: "api"
+      }));
+      saveState();
+      setApiStatus("DummyJSON демо подключено.");
+      renderTasks();
+    } catch (error) {
+      console.error("Не удалось загрузить демо-задачи с API.", error);
+      setApiStatus("API недоступен: начните со своего пустого списка.", true);
+    }
   }
 
   elements.form.addEventListener("submit", addTask);
@@ -466,8 +546,12 @@
   document.addEventListener("keydown", closeMenuOnEscape);
   elements.themeButton.addEventListener("click", toggleTheme);
   elements.clearCompletedButton.addEventListener("click", clearCompletedTasks);
+  window.addEventListener("online", () => setApiStatus("Соединение восстановлено."));
+  window.addEventListener("offline", () => setApiStatus("Нет соединения: работа продолжается локально.", true));
+
   initializeTheme();
   setDefaultDate();
   updateTitleHint();
   renderTasks();
+  loadSampleTasksIfEmpty();
 })();
