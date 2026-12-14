@@ -366,7 +366,7 @@ h2 { margin-bottom: 0; font-size: 20px; letter-spacing: -.5px; }
   border-radius: 15px;
   background: var(--surface);
   box-shadow: 0 3px 14px rgba(35, 65, 110, .035);
-  transition: border-color .18s ease, box-shadow .18s ease;
+  transition: border-color .18s ease;
 }
 .add-panel { padding: 23px 25px 20px; }
 .task-form { display: grid; grid-template-columns: minmax(200px, 1fr) 165px auto; align-items: end; gap: 14px; margin-top: 20px; }
