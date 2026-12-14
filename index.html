@@ -49,10 +49,9 @@
       </div>
     </header>
 
-		
     <section class="quote-card" aria-label="Мотивация" aria-live="polite">
       <p id="motivation-text">Нажмите кнопку — и получите немного мотивации на сегодня.</p>
-      <button class="quote-refresh" id="quote-refresh" type="button" aria-label="Показать следующую фразу" title="Следующая фраза">
+      <button class="quote-refresh" id="quote-refresh" type="button" aria-label="Показать следующую фразу">
         <span aria-hidden="true">→</span>
       </button>
     </section>
@@ -132,7 +131,15 @@
       </article>
       <article class="panel detail-card">
         <h2>Добавлено по дням недели</h2>
-        <ul class="weekday-list" id="weekday-list" aria-label="Количество добавленных задач по дням недели"></ul>
+        <ul class="weekday-list" id="weekday-list" aria-label="Количество добавленных задач по дням недели">
+          <li><span class="weekday-label">Пн</span><span class="weekday-count" data-weekday-count="1">0</span></li>
+          <li><span class="weekday-label">Вт</span><span class="weekday-count" data-weekday-count="2">0</span></li>
+          <li><span class="weekday-label">Ср</span><span class="weekday-count" data-weekday-count="3">0</span></li>
+          <li><span class="weekday-label">Чт</span><span class="weekday-count" data-weekday-count="4">0</span></li>
+          <li><span class="weekday-label">Пт</span><span class="weekday-count" data-weekday-count="5">0</span></li>
+          <li><span class="weekday-label">Сб</span><span class="weekday-count" data-weekday-count="6">0</span></li>
+          <li><span class="weekday-label">Вс</span><span class="weekday-count" data-weekday-count="0">0</span></li>
+        </ul>
       </article>
     </section>
 
